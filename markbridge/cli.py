@@ -66,8 +66,6 @@ def run(args: argparse.Namespace) -> int:
 
     markdown_text = source_path.read_text(encoding="utf-8")
 
-    # 为所有输出文件自动创建父目录；目录已存在时不报错，
-    # 这样用户不需要先手动新建 output 文件夹。
     for output_path in (args.output, args.ast_out, args.report):
         if output_path:
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
@@ -96,7 +94,6 @@ def run(args: argparse.Namespace) -> int:
         Path(args.report).write_text(report_text, encoding="utf-8")
         print(f"Conversion report written to: {args.report}")
 
-    # Print a short human-readable summary to the terminal as well.
     print("\n" + report.to_text())
     return 0
 
