@@ -5,4 +5,5 @@ and record diagnostics. Dialect-specific adaptation rules are added in later
 iterations.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
+

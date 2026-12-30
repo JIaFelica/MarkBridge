@@ -11,9 +11,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from .pipeline import convert
-from .profiles import supported_profiles
-
+if __package__:
+    from .pipeline import convert
+    from .profiles import supported_profiles
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from markbridge.pipeline import convert
+    from markbridge.profiles import supported_profiles
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the CLI argument parser."""
