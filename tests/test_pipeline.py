@@ -54,30 +54,29 @@ def test_unknown_profile_raises():
         convert("# X\n", "markdown-it", "commonmark")
 
 
-def test_cli_end_to_end(tmp_path: Path):
-    """CLI writes the output Markdown, AST JSON and report files."""
+def test_cli_end_to_end(tmp_path: Path, capsys):
+    """CLI writes the output file and prints the report to stdout."""
     input_file = tmp_path / "input.md"
     output_file = tmp_path / "output.md"
-    ast_file = tmp_path / "ast.json"
-    report_file = tmp_path / "report.json"
 
     input_file.write_text("# CLI Demo\n\nBody paragraph.\n", encoding="utf-8")
 
     exit_code = main(
         [
-            "--input", str(input_file),
-            "--output", str(output_file),
-            "--from", "commonmark",
-            "--to", "commonmark",
-            "--ast-out", str(ast_file),
-            "--report", str(report_file),
+            str(input_file),
+            str(output_file),
+            "--from",
+            "commonmark",
+            "--to",
+            "commonmark",
         ]
     )
 
     assert exit_code == 0
-    assert output_file.exists() and "CLI Demo" in output_file.read_text(encoding="utf-8")
-    assert ast_file.exists()
-    assert report_file.exists()
+    assert output_file.exists()
+    assert "CLI Demo" in output_file.read_text(encoding="utf-8")
 
-    report_text = report_file.read_text(encoding="utf-8")
-    assert PANDOC_VERSION in report_text
+    printed = capsys.readouterr().out
+    assert PANDOC_VERSION in printed
+
+ 
