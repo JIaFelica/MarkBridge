@@ -1,9 +1,4 @@
-"""Automated tests for the Iteration 1 MarkBridge prototype pipeline.
-
-Covers AST parsing, heading preservation on round trip, report metadata,
-profile validation and the CLI end-to-end flow. Dialect adaptation rules are
-not tested here; they belong to later iterations.
-"""
+"""Automated tests for MarkBridge conversion and CLI behavior."""
 
 from __future__ import annotations
 
@@ -11,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from markbridge.pipeline import convert, PANDOC_VERSION
+from markbridge.adapt import UnsupportedConstructError
 from markbridge.cli import main
+from markbridge.pipeline import PANDOC_VERSION, convert
 
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -37,7 +33,7 @@ def test_round_trip_preserves_heading_text():
 
 
 def test_report_records_pandoc_version_and_profiles():
-    """Report metadata records the Pandoc version and source/target profiles."""
+    """Report metadata records version and profiles."""
     text = "# Sample\n"
     _, _, report = convert(text, "gfm", "commonmark")
     summary = report.summary()
@@ -49,13 +45,13 @@ def test_report_records_pandoc_version_and_profiles():
 
 
 def test_unknown_profile_raises():
-    """An unsupported profile must raise a clear ValueError."""
+    """An unsupported profile must raise ValueError."""
     with pytest.raises(ValueError):
         convert("# X\n", "markdown-it", "commonmark")
 
 
 def test_cli_end_to_end(tmp_path: Path, capsys):
-    """CLI writes the output file and prints the report to stdout."""
+    """CLI writes the output file and prints the report."""
     input_file = tmp_path / "input.md"
     output_file = tmp_path / "output.md"
 
@@ -79,4 +75,60 @@ def test_cli_end_to_end(tmp_path: Path, capsys):
     printed = capsys.readouterr().out
     assert PANDOC_VERSION in printed
 
- 
+
+def test_strikethrough_fallback_keeps_text_and_records_loss():
+    """Fallback keeps text and records strikethrough loss metadata."""
+    text = "This is ~~removed~~ content.\n"
+    output, _, report = convert(text, "gfm", "commonmark", policy="fallback")
+
+    assert "<s>" not in output
+    assert "removed" in output
+
+    events = [e for e in report.events if e.rule == "strikethrough"]
+    assert len(events) == 1
+    assert events[0].level == "loss"
+    assert events[0].location.startswith("$")
+    assert events[0].source_syntax == "~~text~~"
+    assert events[0].target_representation == "plain text"
+
+
+def test_strikethrough_strict_raises():
+    """Strict mode rejects strikethrough."""
+    text = "~~cannot preserve~~\n"
+
+    with pytest.raises(UnsupportedConstructError):
+        convert(text, "gfm", "commonmark", policy="strict")
+
+
+def test_strikethrough_inside_code_block_is_untouched():
+    """Strikethrough markers inside code are literal content."""
+    text = "```\n~~not struck~~\n```\n"
+    output, _, report = convert(text, "gfm", "commonmark", policy="fallback")
+
+    assert "~~not struck~~" in output
+    assert not [e for e in report.events if e.rule == "strikethrough"]
+
+
+def test_unknown_policy_raises():
+    """An unimplemented policy name must not be silently accepted."""
+    with pytest.raises(ValueError):
+        convert("# X\n", "gfm", "commonmark", policy="approximate")
+
+
+def test_cli_strict_exits_three_and_writes_no_file(tmp_path: Path):
+    """Strict CLI rejection returns 3 and creates no output file."""
+    input_file = tmp_path / "input.md"
+    output_file = tmp_path / "output.md"
+    input_file.write_text("~~strict case~~\n", encoding="utf-8")
+
+    exit_code = main(
+        [
+            str(input_file),
+            str(output_file),
+            "--policy",
+            "strict",
+        ]
+    )
+
+    assert exit_code == 3
+    assert not output_file.exists()

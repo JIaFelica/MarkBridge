@@ -1,9 +1,4 @@
-"""Command-line interface for MarkBridge.
-
-Typical usage:
-    markbridge input.md output.md
-    markbridge input.md output.md --from commonmark --to gfm
-"""
+"""Command-line interface for MarkBridge."""
 
 from __future__ import annotations
 
@@ -12,10 +7,12 @@ import sys
 from pathlib import Path
 
 if __package__:
+    from .adapt import UnsupportedConstructError
     from .pipeline import convert
     from .profiles import supported_profiles
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from markbridge.adapt import UnsupportedConstructError
     from markbridge.pipeline import convert
     from markbridge.profiles import supported_profiles
 
@@ -24,10 +21,15 @@ def build_parser() -> argparse.ArgumentParser:
     """Create the CLI argument parser."""
     parser = argparse.ArgumentParser(
         prog="markbridge",
-        description="Convert Markdown between CommonMark and GFM through a Pandoc AST.",
+        description=(
+            "Convert Markdown between CommonMark and GFM "
+            "through a Pandoc AST."
+        ),
     )
+
     parser.add_argument("input", help="Path to the source Markdown file.")
-    parser.add_argument("output", help="Path where the converted Markdown is written.")
+    parser.add_argument("output", help="Path where converted Markdown is written.")
+
     parser.add_argument(
         "--from",
         dest="source",
@@ -35,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=supported_profiles(),
         help="Source Markdown profile (default: gfm).",
     )
+
     parser.add_argument(
         "--to",
         dest="target",
@@ -42,17 +45,19 @@ def build_parser() -> argparse.ArgumentParser:
         choices=supported_profiles(),
         help="Target Markdown profile (default: commonmark).",
     )
+
     parser.add_argument(
         "--policy",
         default="fallback",
-        choices=["fallback", "approximate", "strict"],
-        help="Downgrade policy for unsupported GFM constructs.",
+        choices=["fallback", "strict"],
+        help="Policy for unsupported GFM constructs.",
     )
+
     return parser
 
 
 def run(args: argparse.Namespace) -> int:
-    """Read input, run the conversion, write output and print the report."""
+    """Read input, convert it, write output and print the report."""
     source_path = Path(args.input)
     if not source_path.exists():
         print(f"Error: input file not found: {source_path}", file=sys.stderr)
@@ -60,12 +65,16 @@ def run(args: argparse.Namespace) -> int:
 
     markdown_text = source_path.read_text(encoding="utf-8")
 
-    output, _ast, report = convert(
-        markdown_text,
-        source_profile=args.source,
-        target_profile=args.target,
-        policy=args.policy,
-    )
+    try:
+        output, _ast, report = convert(
+            markdown_text,
+            source_profile=args.source,
+            target_profile=args.target,
+            policy=args.policy,
+        )
+    except UnsupportedConstructError as exc:
+        print(f"Strict policy rejected the input: {exc}", file=sys.stderr)
+        return 3
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -77,7 +86,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point used by the console script and `python -m markbridge.cli`."""
+    """CLI entry point."""
     parser = build_parser()
     args = parser.parse_args(argv)
     return run(args)

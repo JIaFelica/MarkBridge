@@ -1,17 +1,11 @@
-"""Diagnostic events and the conversion report (Iteration 1 prototype).
-
-The report records the Pandoc version, source/target profiles, structural
-statistics and every diagnostic event. Event levels reserve the categories used
-by later iterations: info, fallback, loss and warning.
-"""
+"""Diagnostic events and conversion reports."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass
 
 
-# Event severity levels.
 LEVEL_INFO = "info"
 LEVEL_FALLBACK = "fallback"
 LEVEL_LOSS = "loss"
@@ -22,17 +16,26 @@ LEVEL_WARNING = "warning"
 class DiagnosticEvent:
     """One recorded diagnostic event."""
 
-    stage: str                                   # Pipeline stage where it occurred
-    message: str                                 # Human-readable description
-    node_type: str | None = None                 # Pandoc AST node type, if applicable
-    policy: str | None = None                    # Policy applied, if any
-    level: str = LEVEL_INFO                      # info / fallback / loss / warning
+    stage: str
+    message: str
+    node_type: str | None = None
+    policy: str | None = None
+    level: str = LEVEL_INFO
+    rule: str | None = None
+    location: str | None = None
+    source_syntax: str | None = None
+    target_representation: str | None = None
 
 
 class ConversionReport:
-    """Collects metadata, statistics and diagnostic events for one conversion."""
+    """Collect metadata, statistics and diagnostic events."""
 
-    def __init__(self, source_profile: str, target_profile: str, pandoc_version: str):
+    def __init__(
+        self,
+        source_profile: str,
+        target_profile: str,
+        pandoc_version: str,
+    ):
         self.source_profile = source_profile
         self.target_profile = target_profile
         self.pandoc_version = pandoc_version
@@ -46,6 +49,10 @@ class ConversionReport:
         node_type: str | None = None,
         policy: str | None = None,
         level: str = LEVEL_INFO,
+        rule: str | None = None,
+        location: str | None = None,
+        source_syntax: str | None = None,
+        target_representation: str | None = None,
     ) -> None:
         """Append a diagnostic event."""
         self.events.append(
@@ -55,11 +62,15 @@ class ConversionReport:
                 node_type=node_type,
                 policy=policy,
                 level=level,
+                rule=rule,
+                location=location,
+                source_syntax=source_syntax,
+                target_representation=target_representation,
             )
         )
 
     def set_statistic(self, name: str, value: int) -> None:
-        """Store a structural statistic, such as the block count."""
+        """Store a structural statistic."""
         self.statistics[name] = value
 
     def event_counts(self) -> dict[str, int]:
@@ -70,7 +81,7 @@ class ConversionReport:
         return counts
 
     def summary(self) -> dict:
-        """Machine-readable report dictionary."""
+        """Return the machine-readable report dictionary."""
         return {
             "pandoc_version": self.pandoc_version,
             "source_profile": self.source_profile,
@@ -85,7 +96,7 @@ class ConversionReport:
         return json.dumps(self.summary(), indent=2, ensure_ascii=False)
 
     def to_text(self) -> str:
-        """Human-readable plain-text report."""
+        """Return a human-readable plain-text report."""
         lines = [
             "MarkBridge conversion report",
             f"  Pandoc version : {self.pandoc_version}",
@@ -95,8 +106,13 @@ class ConversionReport:
             f"  Event counts   : {self.event_counts()}",
             "  Events:",
         ]
+
         for event in self.events:
             prefix = f"    [{event.level}]"
+            location = f" @ {event.location}" if event.location else ""
             extra = f" ({event.node_type})" if event.node_type else ""
-            lines.append(f"{prefix} {event.stage}: {event.message}{extra}")
+            lines.append(
+                f"{prefix} {event.stage}: {event.message}{location}{extra}"
+            )
+
         return "\n".join(lines)
