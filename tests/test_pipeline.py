@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import json
 
 from markbridge.adapt import UnsupportedConstructError
 from markbridge.cli import main
-from markbridge.pipeline import PANDOC_VERSION, convert
-
+from markbridge.diagnostics import ConversionReport
+from markbridge.pipeline import PANDOC_VERSION, convert, parse_to_ast
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
@@ -178,3 +179,56 @@ def test_commonmark_literal_brackets_are_not_upgraded_to_tasks():
     assert "- [x]" not in output
     assert "\\[x\\]" in output
     assert "\u2612" not in output
+
+
+
+def test_json_cli_report_is_parseable(tmp_path: Path, capsys):
+    """The --json flag prints a valid JSON report."""
+    input_file = tmp_path / "input.md"
+    output_file = tmp_path / "output.md"
+    input_file.write_text("- [x] Done\n", encoding="utf-8")
+
+    exit_code = main(
+        [
+            str(input_file),
+            str(output_file),
+            "--json",
+        ]
+    )
+
+    assert exit_code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["source_profile"] == "gfm"
+    assert any(event["rule"] == "task_list" for event in payload["events"])
+
+
+def test_commonmark_output_can_be_reparsed():
+    """Converted output must be accepted by the CommonMark reader."""
+    text = "- [x] Done\n\nThis is ~~struck~~ text.\n"
+    output, _, _ = convert(text, "gfm", "commonmark")
+
+    validation_report = ConversionReport(
+        "commonmark",
+        "commonmark",
+        PANDOC_VERSION,
+    )
+    ast = parse_to_ast(output, "commonmark", validation_report)
+
+    assert ast["blocks"]
+
+
+def test_checked_marker_can_return_to_gfm_task_syntax():
+    """A preserved checked marker can be written back as GFM task syntax."""
+    fallback_output, _, _ = convert(
+        "- [x] Done\n",
+        "gfm",
+        "commonmark",
+    )
+
+    restored_gfm, _, _ = convert(
+        fallback_output,
+        "commonmark",
+        "gfm",
+    )
+
+    assert "- [x]" in restored_gfm

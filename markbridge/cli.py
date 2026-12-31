@@ -53,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Policy for unsupported GFM constructs.",
     )
 
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the report as JSON instead of human-readable text.",
+    )
+
     return parser
 
 
@@ -80,8 +86,12 @@ def run(args: argparse.Namespace) -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(output, encoding="utf-8")
 
-    print(report.to_text())
-    print(f"\nConverted Markdown written to: {output_path}")
+    if args.json:
+        print(report.to_json())
+    else:
+        print(report.to_text())
+        print(f"\nConverted Markdown written to: {output_path}")
+
     return 0
 
 
