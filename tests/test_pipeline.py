@@ -132,3 +132,49 @@ def test_cli_strict_exits_three_and_writes_no_file(tmp_path: Path):
 
     assert exit_code == 3
     assert not output_file.exists()
+
+
+def test_checked_task_fallback_records_loss():
+    """Checked tasks keep the literal marker and record loss."""
+    text = "- [x] Done\n"
+    output, _, report = convert(text, "gfm", "commonmark", policy="fallback")
+
+    assert "\u2612" in output
+    assert "- [x]" not in output
+
+    events = [e for e in report.events if e.rule == "task_list"]
+    assert len(events) == 1
+    assert events[0].level == "loss"
+    assert events[0].location.startswith("$")
+    assert events[0].source_syntax == "- [x] task"
+
+
+def test_unchecked_task_fallback_records_loss():
+    """Unchecked tasks keep the literal marker and record loss."""
+    text = "- [ ] Todo\n"
+    output, _, report = convert(text, "gfm", "commonmark", policy="fallback")
+
+    assert "\u2610" in output
+    assert "- [ ]" not in output
+
+    events = [e for e in report.events if e.rule == "task_list"]
+    assert len(events) == 1
+    assert events[0].source_syntax == "- [ ] task"
+
+
+def test_task_list_strict_raises():
+    """Strict mode rejects task-list syntax."""
+    text = "- [ ] Cannot preserve\n"
+
+    with pytest.raises(UnsupportedConstructError):
+        convert(text, "gfm", "commonmark", policy="strict")
+
+
+def test_commonmark_literal_brackets_are_not_upgraded_to_tasks():
+    """CommonMark literal [x] must not become a GFM task on reverse conversion."""
+    text = "- [x] literal text\n"
+    output, _, _ = convert(text, "commonmark", "gfm")
+
+    assert "- [x]" not in output
+    assert "\\[x\\]" in output
+    assert "\u2612" not in output
